@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""
+Video Script Generator - Creates structured video scripts for the Advanced Video Generator
+Converts research paper data into professional video script format
+"""
+
+import os
+import sys
+import json
+import google.generativeai as genai
+from typing import Dict, List
+
+# Configure Gemini API (use your API key)
+GEMINI_API_KEY = "AIzaSyDGX4z4NPgg8bOD_bUtxN0vd-v1l7mOpR8"
+genai.configure(api_key=GEMINI_API_KEY)
+model = genai.GenerativeModel('gemini-1.5-flash')  # Use the correct model name
+
+class VideoScriptGenerator:
+    """Generates structured video scripts for research papers"""
+    
+    def __init__(self):
+        self.scene_templates = {
+            'introduction': {
+                'visual_cues': ['title screen', 'research laboratory', 'scientists working'],
+                'duration_range': (8, 12)
+            },
+            'problem': {
+                'visual_cues': ['problem visualization', 'challenging scenario', 'question mark'],
+                'duration_range': (6, 10)
+            },
+            'methodology': {
+                'visual_cues': ['experimental setup', 'data collection', 'research process'],
+                'duration_range': (8, 15)
+            },
+            'findings': {
+                'visual_cues': ['data visualization', 'graph showing results', 'breakthrough moment'],
+                'duration_range': (10, 15)
+            },
+            'implications': {
+                'visual_cues': ['future applications', 'impact visualization', 'innovation'],
+                'duration_range': (8, 12)
+            },
+            'conclusion': {
+                'visual_cues': ['summary elements', 'call to action', 'future research'],
+                'duration_range': (6, 10)
+            }
+        }
+    
+    def generate_script_from_paper(self, paper_title: str, abstract: str, 
+                                 target_duration: int = 60) -> str:
+        """Generate a complete video script from research paper data"""
+        
+        print(f"📝 Generating video script for: {paper_title}")
+        print(f"🎯 Target duration: {target_duration} seconds")
+        
+        # Create comprehensive prompt for Gemini
+        prompt = f"""
+        Create a professional, engaging video script for an animated explainer video about this research paper. 
+        The script should be in the style of popular science communication channels like Kurzgesagt or Vox.
+        
+        Paper Title: {paper_title}
+        Abstract: {abstract}
+        Target Duration: {target_duration} seconds
+        
+        Format the output EXACTLY as follows:
+        
+        Scene 1: Introduction
+        Visual: [Describe a compelling visual that introduces the topic - be specific about what should be shown]
+        Narration: [Engaging hook that captures attention and introduces the research topic - should be natural when spoken aloud]
+        
+        Scene 2: The Problem
+        Visual: [Visual representation of the problem or challenge the research addresses]
+        Narration: [Explain the problem in accessible language that general audiences can understand]
+        
+        Scene 3: The Research Approach
+        Visual: [Show the methodology or experimental setup in a simplified way]
+        Narration: [Describe how the researchers approached the problem - focus on key methods]
+        
+        Scene 4: Key Findings
+        Visual: [Data visualization or representation of the main results]
+        Narration: [Present the most important discoveries in exciting, accessible language]
+        
+        Scene 5: Why This Matters
+        Visual: [Show real-world applications or implications of the research]
+        Narration: [Explain the broader impact and significance of these findings]
+        
+        Scene 6: Looking Forward
+        Visual: [Future possibilities or next steps in research]
+        Narration: [Conclude with what this means for the future and potential next developments]
+        
+        Guidelines:
+        - Each narration should be 8-12 seconds when spoken (about 20-30 words)
+        - Use conversational, engaging language
+        - Avoid jargon - explain technical terms simply
+        - Create visual descriptions that can be interpreted as icons, graphics, or animations
+        - Make it exciting and accessible to general audiences
+        - Ensure smooth flow between scenes
+        """
+        
+        try:
+            response = model.generate_content(prompt)
+            if response.candidates and len(response.candidates) > 0:
+                script_content = response.candidates[0].content.parts[0].text
+                
+                # Clean up and format the script
+                formatted_script = self._format_script(script_content)
+                
+                print("✅ Video script generated successfully!")
+                return formatted_script
+            else:
+                raise Exception("No content generated by Gemini")
+                
+        except Exception as e:
+            print(f"❌ Script generation failed: {e}")
+            # Return a fallback basic script
+            return self._create_fallback_script(paper_title, abstract)
+    
+    def _format_script(self, raw_script: str) -> str:
+        """Clean up and format the generated script"""
+        lines = raw_script.split('\n')
+        formatted_lines = []
+        
+        for line in lines:
+            line = line.strip()
+            if line:
+                # Ensure proper scene formatting
+                if line.startswith('Scene'):
+                    formatted_lines.append('\n' + line)
+                else:
+                    formatted_lines.append(line)
+        
+        return '\n'.join(formatted_lines).strip()
+    
+    def _create_fallback_script(self, title: str, abstract: str) -> str:
+        """Create a basic fallback script if AI generation fails"""
+        return f"""
+Scene 1: Introduction
+Visual: Title screen with research laboratory background showing scientists at work
+Narration: Groundbreaking research in {title.lower()} is changing how we understand the world around us.
+
+Scene 2: The Problem  
+Visual: Question mark with challenging scenario visualization
+Narration: Scientists faced a crucial challenge that needed innovative solutions and new approaches.
+
+Scene 3: The Research Approach
+Visual: Experimental setup with data collection process and research methodologies  
+Narration: Researchers developed cutting-edge methods to investigate this complex problem systematically.
+
+Scene 4: Key Findings
+Visual: Dynamic data visualization showing breakthrough results and discoveries
+Narration: The results revealed surprising insights that could revolutionize our understanding of this field.
+
+Scene 5: Why This Matters
+Visual: Real-world applications with innovation and future impact visualization
+Narration: These discoveries have profound implications for technology, medicine, and our daily lives.
+
+Scene 6: Looking Forward
+Visual: Future possibilities with next-generation research and development
+Narration: This research opens exciting new directions for future scientific exploration and innovation.
+"""
+    
+    def save_script(self, script_content: str, output_path: str):
+        """Save the generated script to a file"""
+        with open(output_path, 'w', encoding='utf-8') as file:
+            file.write(script_content)
+        print(f"💾 Script saved to: {output_path}")
+    
+    def generate_and_save_script(self, paper_title: str, abstract: str, 
+                               output_path: str = None, target_duration: int = 60) -> str:
+        """Generate script and save to file"""
+        if not output_path:
+            # Create filename from title
+            safe_title = "".join(c for c in paper_title if c.isalnum() or c in (' ', '-', '_')).rstrip()
+            safe_title = safe_title.replace(' ', '_')[:50]  # Limit filename length
+            output_path = f"{safe_title}_video_script.txt"
+        
+        script_content = self.generate_script_from_paper(paper_title, abstract, target_duration)
+        self.save_script(script_content, output_path)
+        
+        return output_path
+    
+    def extract_narration_for_tts(self, script_content: str) -> str:
+        """Extract only the narration text from the script for TTS generation"""
+        lines = script_content.split('\n')
+        narration_parts = []
+        
+        for line in lines:
+            line = line.strip()
+            if line.startswith('Narration:'):
+                # Extract text after "Narration:"
+                narration_text = line.replace('Narration:', '').strip()
+                if narration_text:
+                    narration_parts.append(narration_text)
+        
+        # Join all narration parts with natural pauses
+        full_narration = ' ... '.join(narration_parts)
+        
+        print(f"🎙️ Extracted narration text ({len(full_narration)} characters)")
+        return full_narration
+
+def main():
+    """Command line interface for script generation"""
+    print("🎬 Video Script Generator")
+    print("=" * 50)
+    
+    # Example usage with sample research paper
+    if len(sys.argv) == 1:
+        # Demo mode with sample paper
+        sample_title = "Stem Cell Health and Tissue Regeneration in Microgravity"
+        sample_abstract = """This comprehensive review examines how microgravity environments affect stem cell behavior, 
+        differentiation potential, and tissue regeneration capabilities, with implications for long-duration 
+        space missions. Our analysis reveals that microgravity significantly alters stem cell gene expression 
+        patterns and differentiation pathways, leading to both challenges and opportunities for regenerative 
+        medicine in space exploration."""
+        
+        generator = VideoScriptGenerator()
+        script_path = generator.generate_and_save_script(sample_title, sample_abstract)
+        
+        print(f"\n🎊 Demo script generated: {script_path}")
+        print("\nTo generate a video from this script, run:")
+        print(f"python advanced_video_generator.py {script_path}")
+        
+    else:
+        print("Usage for custom paper:")
+        print("python video_script_generator.py")
+        print("(Edit the sample_title and sample_abstract variables in the script)")
+
+if __name__ == "__main__":
+    main()
